@@ -80,6 +80,7 @@
 <body>
   <div class="stats">
     <span>Best: <b id="best">—</b></span>
+    <span>Avg (last 5): <b id="avg">—</b></span>
     <span>Rounds: <b id="rounds">0</b></span>
   </div>
 
@@ -88,17 +89,20 @@
     <p id="sub">Click, tap, or press Space to start</p>
   </main>
 
-  <button class="reset" id="reset" type="button">Reset best</button>
+  <button class="reset" id="reset" type="button">Reset stats</button>
 
   <script>
     const BEST_KEY = "reaction-test:best";
     const ROUNDS_KEY = "reaction-test:rounds";
+    const RECENT_KEY = "reaction-test:recent";
+    const RECENT_COUNT = 5;
 
     const body = document.body;
     const title = document.getElementById("title");
     const sub = document.getElementById("sub");
     const bestEl = document.getElementById("best");
     const roundsEl = document.getElementById("rounds");
+    const avgEl = document.getElementById("avg");
     const resetBtn = document.getElementById("reset");
 
     // state: idle | waiting | go | result | soon
@@ -107,10 +111,26 @@
     let goAt = 0;
     let best = Number(localStorage.getItem(BEST_KEY)) || null;
     let rounds = Number(localStorage.getItem(ROUNDS_KEY)) || 0;
+    let recent = loadRecent();
+
+    function loadRecent() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(RECENT_KEY));
+        return Array.isArray(saved) ? saved.filter(Number.isFinite).slice(-RECENT_COUNT) : [];
+      } catch {
+        return [];
+      }
+    }
 
     function renderStats() {
       bestEl.textContent = best ? `${best} ms` : "—";
       roundsEl.textContent = rounds;
+      if (recent.length) {
+        const avg = Math.round(recent.reduce((a, b) => a + b, 0) / recent.length);
+        avgEl.textContent = `${avg} ms`;
+      } else {
+        avgEl.textContent = "—";
+      }
     }
 
     function setState(next, heading, text) {
@@ -133,6 +153,8 @@
       const ms = Math.round(performance.now() - goAt);
       rounds += 1;
       localStorage.setItem(ROUNDS_KEY, rounds);
+      recent = [...recent, ms].slice(-RECENT_COUNT);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
 
       let note = "Click to try again";
       if (!best || ms < best) {
@@ -182,8 +204,10 @@
     resetBtn.addEventListener("click", () => {
       best = null;
       rounds = 0;
+      recent = [];
       localStorage.removeItem(BEST_KEY);
       localStorage.removeItem(ROUNDS_KEY);
+      localStorage.removeItem(RECENT_KEY);
       renderStats();
     });
 
