@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Reaction Test</title>
+  <style>
+    :root {
+      --idle: #1f2937;
+      --wait: #b91c1c;
+      --go: #15803d;
+      --soon: #b45309;
+      --text: #f9fafb;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--idle);
+      transition: background-color 80ms linear;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    body.waiting { background: var(--wait); }
+    body.go      { background: var(--go); transition: none; }
+    body.soon    { background: var(--soon); }
+
+    main {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 12px;
+    }
+    h1 {
+      font-size: clamp(2.5rem, 9vw, 5rem);
+      margin: 0;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    p { margin: 0; font-size: clamp(1rem, 3.5vw, 1.25rem); opacity: 0.85; }
+    .stats {
+      position: fixed;
+      top: 16px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      font-size: 0.95rem;
+      opacity: 0.8;
+      font-variant-numeric: tabular-nums;
+    }
+    .stats b { font-weight: 700; }
+    button.reset {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: transparent;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font: inherit;
+      font-size: 0.85rem;
+      opacity: 0.7;
+      cursor: pointer;
+    }
+    button.reset:hover { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="stats">
+    <span>Best: <b id="best">—</b></span>
+    <span>Rounds: <b id="rounds">0</b></span>
+  </div>
+
+  <main>
+    <h1 id="title">Reaction Test</h1>
+    <p id="sub">Click, tap, or press Space to start</p>
+  </main>
+
+  <button class="reset" id="reset" type="button">Reset best</button>
+
+  <script>
+    const BEST_KEY = "reaction-test:best";
+    const ROUNDS_KEY = "reaction-test:rounds";
+
+    const body = document.body;
+    const title = document.getElementById("title");
+    const sub = document.getElementById("sub");
+    const bestEl = document.getElementById("best");
+    const roundsEl = document.getElementById("rounds");
+    const resetBtn = document.getElementById("reset");
+
+    // state: idle | waiting | go | result | soon
+    let state = "idle";
+    let timer = null;
+    let goAt = 0;
+    let best = Number(localStorage.getItem(BEST_KEY)) || null;
+    let rounds = Number(localStorage.getItem(ROUNDS_KEY)) || 0;
+
+    function renderStats() {
+      bestEl.textContent = best ? `${best} ms` : "—";
+      roundsEl.textContent = rounds;
+    }
+
+    function setState(next, heading, text) {
+      state = next;
+      body.className = next === "result" ? "" : next;
+      title.textContent = heading;
+      sub.textContent = text;
+    }
+
+    function startRound() {
+      setState("waiting", "Wait for green…", "");
+      const delay = 1500 + Math.random() * 2500; // 1.5–4s
+      timer = setTimeout(() => {
+        goAt = performance.now();
+        setState("go", "CLICK!", "");
+      }, delay);
+    }
+
+    function finishRound() {
+      const ms = Math.round(performance.now() - goAt);
+      rounds += 1;
+      localStorage.setItem(ROUNDS_KEY, rounds);
+
+      let note = "Click to try again";
+      if (!best || ms < best) {
+        best = ms;
+        localStorage.setItem(BEST_KEY, best);
+        note = "New best! Click to try again";
+      }
+      renderStats();
+      setState("result", `${ms} ms`, note);
+    }
+
+    function tooSoon() {
+      clearTimeout(timer);
+      setState("soon", "Too soon!", "Wait for green. Click to try again");
+    }
+
+    function handleInput() {
+      switch (state) {
+        case "idle":
+        case "result":
+        case "soon":
+          startRound();
+          break;
+        case "waiting":
+          tooSoon();
+          break;
+        case "go":
+          finishRound();
+          break;
+      }
+    }
+
+    // pointerdown fires earlier than click, so timings are more accurate
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target === resetBtn) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      handleInput();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code !== "Space" && e.code !== "Enter") return;
+      if (e.repeat) return;
+      e.preventDefault();
+      handleInput();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      best = null;
+      rounds = 0;
+      localStorage.removeItem(BEST_KEY);
+      localStorage.removeItem(ROUNDS_KEY);
+      renderStats();
+    });
+
+    renderStats();
+  </script>
+</body>
+</html>
